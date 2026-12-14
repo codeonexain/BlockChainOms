@@ -45,11 +45,43 @@ npm install
 cp .env.example .env   # then edit DATABASE_URL and JWT_SECRET
 npm run db:generate
 npm run db:migrate
+npm run db:create-admin -- --email admin@example.com --password yourpassword
 npm run dev
 ```
 
 Server: `http://localhost:5000`  
 Swagger: `http://localhost:5000/api-docs`
+
+## Kubernetes Deployment
+
+The backend is packaged with a Docker image and Kubernetes manifests under `k8s/`.
+
+1. Build and push the image to your registry.
+
+```bash
+docker build -t blockchain-oms:1.0.0 .
+
+# For production, retag and push this image to your registry, then update the
+# image references in k8s/deployment.yaml and k8s/migration-job.yaml.
+docker tag blockchain-oms:1.0.0 your-registry/blockchain-oms:1.0.0
+docker push your-registry/blockchain-oms:1.0.0
+```
+
+2. Set your production `DATABASE_URL` and `JWT_SECRET` in `k8s/secret.yaml`.
+
+3. Apply the migration job first, then the app resources.
+
+```bash
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/secret.yaml
+kubectl apply -f k8s/migration-job.yaml
+kubectl wait --for=condition=complete job/blockchain-oms-migrate --timeout=10m
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+kubectl apply -f k8s/ingress.yaml
+```
+
+The deployment uses `/health` for readiness and `/api/ping` for liveness. Point `DATABASE_URL` at an external PostgreSQL service or a separate in-cluster database deployment.
 
 ## Environment Variables
 
@@ -161,8 +193,9 @@ CONTRACT_ADDRESS=
 ```bash
 npm run dev          # Start API server
 npm run test         # Run integration tests
-npm run db:migrate   # Apply migrations
-npm run db:studio    # Prisma Studio GUI
+npm run db:migrate      # Apply migrations
+npm run db:create-admin # Create first admin user (see .env.example)
+npm run db:studio       # Prisma Studio GUI
 npm run electron     # Start desktop app
 ```
 

@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: blockchain_oms
+      POSTGRES_PASSWORD: blockchain_oms
+      POSTGRES_DB: blockchain_oms
+    ports:
+      - "5432:5432"
+    volumes:
+      - blockchain_oms_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blockchain_oms -d blockchain_oms"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      PORT: 5000
+      DATABASE_URL: postgresql://blockchain_oms:blockchain_oms@db:5432/blockchain_oms?schema=public
+    ports:
+      - "5000:5000"
+    command: sh -c "npx prisma migrate deploy && npm start"
+
+volumes:
+  blockchain_oms_postgres:
